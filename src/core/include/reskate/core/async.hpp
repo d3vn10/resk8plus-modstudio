@@ -33,6 +33,7 @@ public:
     explicit TaskContext(std::stop_token stop_token);
 
     [[nodiscard]] bool is_cancelled() const noexcept;
+    [[nodiscard]] std::stop_token stop_token() const noexcept { return stop_token_; }
     void set_progress(float fraction, std::string detail = {});
     [[nodiscard]] float progress() const noexcept;
     [[nodiscard]] std::string detail() const;

@@ -34,10 +34,17 @@ int CliDispatcher::dispatch(const std::vector<std::string_view>& args,
 }
 
 void CliDispatcher::print_usage(std::ostream& out) {
-    out << "usage: reskate_cli <audio|webm|lua|compile-mod|deploy-mod|native-costume-info|"
+    out << "usage: ReSkateStudio --help\n"
+        << "  ReSkateStudio assets <game-root> [--patch]\n"
+        << "  ReSkateStudio ebx <game-root> <asset> [--patch]\n"
+        << "  ReSkateStudio ebx-values <game-root> <asset> [--patch]\n"
+        << "  ReSkateStudio read <game-root> <ebx|res|chunk> <name> [--patch]\n"
+        << "  ReSkateStudio extract <game-root> <ebx|res|chunk> <name> <output> [--patch]\n"
+        << "Reference command surface (implementation pending):\n"
+        << "  ReSkateStudio <audio|webm|lua|compile-mod|deploy-mod|native-costume-info|"
            "native-costume-donors|native-costume-build|initfs-info|project-info|fbmod-info|"
-           "layout|layout-cas|layout-roundtrip|assets|patch-audit|read|validate|ebx|find-name|"
-           "find-type|ebx-values|ebx-roundtrip|donors|ebx-author|toc-stock|textures|meshes|"
+           "layout|layout-cas|layout-roundtrip|patch-audit|validate|find-name|"
+           "find-type|ebx-roundtrip|donors|ebx-author|toc-stock|textures|meshes|"
            "cosmetics|cosmetic-audit|levels|level-preview|video|mesh-author|tangents|schema|"
            "cas|map|shadow-profiles|compile-map> <path> [arguments]\n"
         << "Animation commands:\n"

@@ -1,25 +1,29 @@
 #include "reskate/sdk/sdk.hpp"
 
-#include <system_error>
-
 namespace reskate::sdk {
 
 BuildProfile detect_build_profile(const std::filesystem::path& game_root) {
     BuildProfile profile;
-    std::error_code ec;
-    if (!game_root.empty() && std::filesystem::exists(game_root / "Data" / "layout.toc", ec)) {
-        profile.layout_kind = BuildLayoutKind::PersistentCatalog;
+    if (const auto layout = read_game_layout(game_root, false)) {
+        profile.layout_kind = layout.value().base.layout_kind;
     }
     return profile;
 }
 
-core::Status FrostbiteAssetManager::load(const std::filesystem::path& game_root, bool /*include_patch*/) {
-    std::error_code ec;
-    if (game_root.empty() || !std::filesystem::exists(game_root, ec)) {
-        return core::Status::Error("game root does not exist");
+core::Status FrostbiteAssetManager::load(const std::filesystem::path& game_root, bool include_patch) {
+    auto layout = read_game_layout(game_root, include_patch);
+    if (!layout) {
+        return layout.status();
     }
-    profile_ = detect_build_profile(game_root);
-    return core::Status::Error("FrostbiteAssetManager::load not yet implemented (Phase 2)");
+    auto tocs = read_game_tocs(game_root, layout.value());
+    if (!tocs) {
+        return tocs.status();
+    }
+    profile_.layout_kind = layout.value().layout_kind();
+    game_root_ = game_root;
+    layout_ = std::move(layout).value();
+    tocs_ = std::move(tocs).value();
+    return core::Status::Ok();
 }
 
 }  // namespace reskate::sdk

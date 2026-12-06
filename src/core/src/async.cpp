@@ -155,28 +155,27 @@ void TaskQueue::worker_loop(LanePool& pool) {
             pool.queue.pop();
         }
 
-        if (task->context->is_cancelled()) {
-            task->state.store(TaskState::Cancelled, std::memory_order_relaxed);
-            continue;
-        }
-
-        task->state.store(TaskState::Running, std::memory_order_relaxed);
         bool ok = false;
-        try {
-            ok = task->work ? task->work(*task->context) : true;
-        } catch (...) {
-            ok = false;
+        if (!task->context->is_cancelled()) {
+            task->state.store(TaskState::Running, std::memory_order_relaxed);
+            try {
+                ok = task->work ? task->work(*task->context) : true;
+            } catch (...) {
+                ok = false;
+            }
         }
 
         if (task->context->is_cancelled()) {
+            ok = false;
             task->state.store(TaskState::Cancelled, std::memory_order_relaxed);
         } else {
             task->state.store(ok ? TaskState::Completed : TaskState::Failed, std::memory_order_relaxed);
         }
 
+        task->work = {};
         if (task->on_ui_done) {
             std::scoped_lock lock(ui_mutex_);
-            ui_callbacks_.push([cb = task->on_ui_done, ok]() { cb(ok); });
+            ui_callbacks_.push([cb = std::move(task->on_ui_done), ok]() { cb(ok); });
         }
     }
 }

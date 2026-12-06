@@ -1,5 +1,9 @@
 add_library(reskate_sdk STATIC
+    src/ebx.cpp
+    src/extract.cpp
+    src/layout.cpp
     src/sdk.cpp
+    src/toc.cpp
 )
 add_library(reskate::sdk ALIAS reskate_sdk)
 

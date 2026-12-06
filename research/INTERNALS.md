@@ -108,6 +108,10 @@ Mod build: `ModCompiler::build` = `sub_7FF71DB014F0`:
 ## 7. Projects, fbproject → fbmod, merging fbmods
 
 - **.fbproject:** magic `RSPROJT1`, version 1–2, profile "Skate". Resources are `ebx:` `res:` `chunk:` `initfs:` `bundle:` `embedded:`, plus bundle/superbundle and linked lists, all bounds-checked. Legacy Frosty projects (`FROSTY`) are converted on open.
+
+  The implemented v2 EBX-only subset was checked against empty, single-edit and 15-edit saved projects. All integers in this subset are little-endian. Text uses a u32 byte length. After the magic and u32 version come the profile, u32 head, and five text fields (title, author, category, version, description). The samples have 44 zero bytes before the u32 resource count. Each replacement stores kind 1, its name, 24 zero bytes, the 16-byte partition GUID from EFIX, 36 zero bytes, u32 all-ones, a counted list of bundle names, nine zero bytes, and a u64-sized raw EBX payload. The reader rejects populated unsupported fields to prevent data loss.
+
+  Version 1 omits the per-resource partition GUID and the last five of the nine bytes after the bundle names. The reference CLI reader branches at RVAs `0x105161` and `0x105415` for these fields. Its `project-info` command accepted a v1 fixture derived from a reference-saved EBX project. Studio opens both versions and writes v2 using the partition GUID from the payload's EFIX chunk.
 - **Export:** refreshes native assets and resolves custom shader aliases (they must not collide with native keys). Writes a Frosty-compatible FBMOD: magic `FROSTY\0\x01`, version 1–6, profile, **game head**, metadata, icon, screenshots, resource table plus payload manifest, CAS-block-compressed payloads.
 - **Several fbmods** (Mods tab):
   - load order (add/remove/move/enable)

@@ -21,7 +21,8 @@
 
 | File | Target | Scope & Status |
 | :--- | :--- | :--- |
-| `ReSkate Studio internals.md` | `ReSkate Studio.exe` | Baseline architecture, asset scanning, EBX/MeshSet/Cosmetic/Mod/Map pipelines, and known gaps (initial pass complete). |
+| [INTERNALS.md](INTERNALS.md) | `ReSkate Studio.exe` | Baseline architecture, asset scanning, EBX/MeshSet/Cosmetic/Mod/Map pipelines, and known gaps. |
+| [STUDIO_BINARY.md](STUDIO_BINARY.md) | `ReSkate Studio.exe` | Installed PE identity, asset indexing, map-package validation, and patch ownership marker references. |
 | `INTERFACE.md` | `ReSkate Studio.exe` | Full UI layout, navigation sidebar, top bar, 18 page screens, inspector tabs, modals, and keyboard shortcuts. |
 | `CLI_SPEC.md` | `reskate_cli.exe` | Subcommands, positional args, flags, output format, and exit codes (verified from unpacked binary & runtime). |
 | `[TODO: reskate-cli-spec.md]` | `reskate_cli.exe` | Subcommands, positional args, flags, stdout/stderr format, and exit codes (pending REA analysis). |

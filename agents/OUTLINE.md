@@ -4,11 +4,11 @@
 
 ---
 
-## 1. Reference Pointers & Pending Inputs
+## 1. Reference Pointers
 
 - **Technical Reference:** `research\INTERNALS.md` (architecture, binary formats, and subsystem behavior).
-- **UI Layout Specification:** `[TODO: Analyze ReSkate Studio.exe interface and GUI into research\UI_SPEC.md]` — No structural modifications to the UI layout are expected; implement directly against that specification when provided.
-- **CLI Specification:** `[TODO: Analyze reskate_cli.exe]` — All commands, flags, and behaviors from `reskate_cli.exe` will be integrated into the main `.exe` so it can be invoked directly from a terminal with full command parity.
+- [Interface specification](../research/INTERFACE.md) maps the reference workspace and workflows.
+- [CLI specification](../research/CLI_SPEC.md) documents commands and flags and indicates where behavior still needs verification.
 
 ---
 
@@ -74,7 +74,7 @@ Use this checklist to track implementation. Major milestones branch into indepen
 ### Phase 1: Project Foundation & Unified Entry
 
 - [ ] Set up CMake / MSVC C++20+ build system and third-party dependencies (zlib, lz4, zstd, DirectX 12, DXTex, vgmstream, WebM, JSON).
-- [ ] **Branch 1A — Unified Entry Point:** Build `main` / `WinMain` dispatch so launching with no arguments starts the GUI and launching from a terminal routes into the CLI handler.
+- [x] **Branch 1A — Unified Entry Point:** `wWinMain` starts the workspace without arguments and routes terminal invocations into the CLI dispatcher.
 - [ ] **Branch 1B — Core Async & Cache:** Implement worker-thread task queue, cancellation/progress hooks, and local cache directory management.
 
 ### Phase 2: Frostbite SDK & Asset Indexing
@@ -132,7 +132,7 @@ Use this checklist to track implementation. Major milestones branch into indepen
 
 ### Phase 9: UI Integration & Final Polish
 
-- [ ] **Branch 9A — UI Implementation:** Build `ui::Workspace` against the upcoming UI layout specification.
+- [ ] **Branch 9A — UI Implementation:** Extend the current Assets workspace using the documented reference workflows.
 - [ ] **Branch 9B — UX & Flow Audit:** Verify zero intrusive dialogs, zero duplicate controls, and smooth cross-tab workflows (including right-click donor routing).
 - [ ] **Branch 9C — End-to-End Verification:** Test against real `.toc`/`.sb`/`.cas`/`.fbmod`/`.fbproject` files and live game deployment/undo cycles.
 
@@ -140,7 +140,6 @@ Use this checklist to track implementation. Major milestones branch into indepen
 
 ## 5. Known Gaps to Resolve During Development
 
-- `reskate_cli.exe` has not been analyzed yet (command surface and exit codes TBD).
-- UI layout specification has not been provided yet (to be linked in Section 1).
+- CLI command parity and end-to-end verification remain in progress. The current CLI supports `assets`, `read`, `extract`, and RIFF chunk inspection via `ebx`.
 - `MapCompiler` internals and GI/Enlighten bake shader math were only inferred from strings in the initial analysis and will require deeper inspection during Phase 7.
 - Exact binary field orders for TOC and FBMOD headers came from a single decompiler pass and should be cross-checked against real game/mod files during Phases 2 and 6.

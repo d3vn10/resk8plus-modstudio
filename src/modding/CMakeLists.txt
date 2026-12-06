@@ -1,5 +1,6 @@
 add_library(reskate_modding STATIC
     src/modding.cpp
+    src/project.cpp
 )
 add_library(reskate::modding ALIAS reskate_modding)
 

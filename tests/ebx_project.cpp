@@ -112,7 +112,19 @@ int main(int argc, char** argv) {
               "Truncated EBX was accepted for property inspection.");
         check_boxed_values(payload);
 
-        project.edits.at("test/asset").bytes = std::make_shared<const std::vector<char>>();
+        check(reskate::modding::validate_ebx_replacement(edited_payload).ok,
+              "A valid replacement could not be imported.");
+        // Valid RIFF framing, but not enough EFIX data to hold a partition GUID.
+        constexpr char short_fixup[] =
+            "RIFF\x18\0\0\0" "EBX\0"
+            "EBXD\x02\0\0\0" "ab"
+            "EFIX\x02\0\0\0" "cd";
+        const auto invalid = std::span(short_fixup).first(sizeof(short_fixup) - 1);
+        check(reskate::sdk::inspect_ebx(invalid).ok(), "Bad framing in the short-fixup fixture.");
+        check(!reskate::modding::validate_ebx_replacement(invalid),
+              "Import accepted an EBX without a complete partition GUID.");
+        project.edits.at("test/asset").bytes =
+            std::make_shared<const std::vector<char>>(invalid.begin(), invalid.end());
         check(!reskate::modding::write_ebx_project(output, project), "Invalid replacement was saved.");
         check(read_bytes(output) == contents, "Failed save modified an existing project.");
 

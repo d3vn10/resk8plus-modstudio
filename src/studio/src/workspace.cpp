@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 
 namespace reskate::studio {
 namespace {
@@ -93,6 +94,7 @@ struct Workspace {
     bool cancelling = false;
     std::uint64_t scan_id = 0;
     bool asset_io_pending = false;
+    bool confirming_close = false;
     LPARAM selection = 0;
     std::uint64_t inspection_id = 0;
     std::uint64_t inspection_generation = 0;
@@ -437,9 +439,9 @@ struct Workspace {
                     if (!input.read(bytes->data(), size)) {
                         return false;
                     }
-                    const auto inspection = sdk::inspect_ebx(*bytes);
-                    if (!inspection) {
-                        *result = inspection.status();
+                    const auto validation = modding::validate_ebx_replacement(*bytes);
+                    if (!validation) {
+                        *result = validation;
                         return false;
                     }
                     *result = EditBytes(std::move(bytes));
@@ -558,15 +560,7 @@ struct Workspace {
         SetTimer(window, task_timer, 50, nullptr);
     }
 
-    void project_dialog(bool save) {
-        if (!loaded || scan_id || asset_io_pending) {
-            return;
-        }
-        if (!save && session->dirty) {
-            SetWindowTextW(status, L"Save the current project before opening another.");
-            return;
-        }
-
+    std::optional<std::filesystem::path> choose_project_path(bool save) const {
         Microsoft::WRL::ComPtr<IFileDialog> dialog;
         const auto& dialog_class = save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog;
         const COMDLG_FILTERSPEC filter{L"ReSkate Studio project (*.fbproject)", L"*.fbproject"};
@@ -578,21 +572,92 @@ struct Workspace {
             FAILED(dialog->SetDefaultExtension(L"fbproject")) ||
             FAILED(dialog->SetTitle(save ? L"Save project" : L"Open project"))) {
             SetWindowTextW(status, L"Could not open the project file picker.");
-            return;
+            return std::nullopt;
         }
         const auto shown = dialog->Show(window);
         if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
-            return;
+            return std::nullopt;
         }
         Microsoft::WRL::ComPtr<IShellItem> item;
         PWSTR path_text = nullptr;
         if (FAILED(shown) || FAILED(dialog->GetResult(item.GetAddressOf())) ||
             FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path_text))) {
             SetWindowTextW(status, L"Could not read the project path.");
-            return;
+            return std::nullopt;
         }
         const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned_path(path_text, &CoTaskMemFree);
-        const std::filesystem::path path(owned_path.get());
+        return std::filesystem::path(owned_path.get());
+    }
+
+    static core::Status save_session_project(const std::filesystem::path& root,
+                                             const std::filesystem::path& path,
+                                             modding::EbxProject& project) {
+        try {
+            if (project.title.empty()) {
+                const auto title = path.stem().u8string();
+                project.title.assign(title.begin(), title.end());
+            }
+            if (project.head == 0) {
+                const auto layout = sdk::read_game_layout(root);
+                if (layout) {
+                    project.head = layout.value().patch && layout.value().patch->head
+                        ? *layout.value().patch->head : layout.value().base.head.value_or(0);
+                }
+            }
+            return modding::write_ebx_project(path, project);
+        } catch (const std::exception& error) {
+            return core::Status::Error(error.what());
+        }
+    }
+
+    bool confirm_close() {
+        for (auto& [root, project_session] : projects_by_game) {
+            if (!project_session.dirty) {
+                continue;
+            }
+            const auto message = L"Save changes to the project for:\n" + root.wstring() +
+                L"\n\nYes: Save as…   No: Discard on exit   Cancel: Keep Studio open";
+            const auto choice = MessageBoxW(window, message.c_str(), L"Unsaved project changes",
+                                            MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON3);
+            if (choice == IDNO) {
+                // Don't clear dirty here: the user can still cancel a later prompt.
+                continue;
+            }
+            if (choice != IDYES) {
+                return false;
+            }
+            const auto path = choose_project_path(true);
+            if (!path) {
+                return false;
+            }
+            auto project = project_session.project;
+            const auto result = save_session_project(root, *path, project);
+            if (!result) {
+                const auto error = widen(result.message);
+                SetWindowTextW(status, error.c_str());
+                MessageBoxW(window, error.c_str(), L"Could not save project", MB_OK | MB_ICONERROR);
+                return false;
+            }
+            project_session.project = std::move(project);
+            project_session.dirty = false;
+        }
+        return true;
+    }
+
+    void project_dialog(bool save) {
+        if (!loaded || scan_id || asset_io_pending) {
+            return;
+        }
+        if (!save && session->dirty) {
+            SetWindowTextW(status, L"Save the current project before opening another.");
+            return;
+        }
+
+        const auto picked_path = choose_project_path(save);
+        if (!picked_path) {
+            return;
+        }
+        const auto& path = *picked_path;
         auto project = std::make_shared<modding::EbxProject>();
         if (save) {
             *project = session->project;
@@ -605,18 +670,7 @@ struct Workspace {
         tasks.enqueue("Project file", core::TaskLane::Io,
             [save, root = game_path, path, project, result](core::TaskContext&) {
                 if (save) {
-                    if (project->title.empty()) {
-                        const auto title = path.stem().u8string();
-                        project->title.assign(title.begin(), title.end());
-                    }
-                    if (project->head == 0) {
-                        const auto layout = sdk::read_game_layout(root);
-                        if (layout) {
-                            project->head = layout.value().patch && layout.value().patch->head
-                                ? *layout.value().patch->head : layout.value().base.head.value_or(0);
-                        }
-                    }
-                    *result = modding::write_ebx_project(path, *project);
+                    *result = save_session_project(root, path, *project);
                 } else {
                     auto opened = modding::read_ebx_project(path);
                     *result = opened.status();
@@ -794,6 +848,21 @@ LRESULT CALLBACK workspace_proc(HWND window, UINT message, WPARAM wparam, LPARAM
         }
         break;
     }
+    case WM_CLOSE:
+        if (state->confirming_close) {
+            return 0;
+        }
+        if (state->asset_io_pending || state->scan_id) {
+            SetWindowTextW(state->status, L"Wait for the current operation to finish before closing.");
+            return 0;
+        }
+        state->confirming_close = true;
+        if (state->confirm_close()) {
+            DestroyWindow(window);
+        } else {
+            state->confirming_close = false;
+        }
+        return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;

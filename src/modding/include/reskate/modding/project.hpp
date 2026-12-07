@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace reskate::modding {
@@ -27,6 +28,8 @@ struct EbxProject {
     std::map<std::string, ProjectEdit, std::less<>> edits;
 };
 
+// Validates the payload requirements shared by EBX import and project save.
+core::Status validate_ebx_replacement(std::span<const char> bytes);
 core::Result<EbxProject> read_ebx_project(const std::filesystem::path& path);
 core::Status write_ebx_project(const std::filesystem::path& path, const EbxProject& project);
 

@@ -92,7 +92,7 @@ std::span<const char> partition(std::span<const char> bytes) {
         throw std::runtime_error(chunks.status().message);
     }
     const auto fixup = std::ranges::find(chunks.value(), "EFIX", &sdk::EbxChunk::tag);
-    if (fixup->size < partition_size) {
+    if (fixup == chunks.value().end() || fixup->size < partition_size) {
         throw std::runtime_error("The replacement EBX is missing its partition GUID.");
     }
     return bytes.subspan(fixup->offset, partition_size);
@@ -163,6 +163,15 @@ struct TemporaryFile {
 };
 
 }  // namespace
+
+core::Status validate_ebx_replacement(std::span<const char> bytes) {
+    try {
+        partition(bytes);
+        return core::Status::Ok();
+    } catch (const std::exception& error) {
+        return core::Status::Error(error.what());
+    }
+}
 
 core::Result<EbxProject> read_ebx_project(const std::filesystem::path& path) {
     try {

@@ -1,5 +1,24 @@
 # ReSkate Studio (C++ Clone) — Lean Testing & Golden-Reference Strategy
 
+## In-game mod checks
+
+Use [Test-ReSkateMods.ps1](../scripts/Test-ReSkateMods.ps1) with PowerShell 7.3 or later. It accepts unpacked mod folders and opens the launcher once for the whole batch.
+
+1. Compare deterministic output bytes against a reference where possible. Inspect decoded asset identities, references, and values offline before deciding what requires the game.
+2. Tell the user exactly what to verify and where to see it in-game before running the script. Use `-WhatIf` to review the destination. Pass `-UserBriefed` after sharing the plan.
+3. Press Play once for the batch. For newly authored assets, group distinct asset types with separate observable checks. Record each custom property or value and the Skate Data builds searched for it. Use a newly authored payload for each case.
+
+```powershell
+./scripts/Test-ReSkateMods.ps1 `
+    -ModFolder 'C:/test-mods/NovelTexture','C:/test-mods/NovelMesh' `
+    -VerificationPlan 'In the park, check the test sign texture and the separate test prop silhouette.' `
+    -UserBriefed
+```
+
+The script defaults to `G:/ReSkatePlus/ReSkateLauncher.exe`. Use `-Launcher` for another installation and `-StageOnly` to copy and enable the batch without opening the launcher. It refuses to replace an installed folder and prints the original modlist backup path when one exists. Test folders stay installed after the run.
+
+For an installation with a separate profile directory, pass its Mods directory with `-ModsDirectory`. For example, use `-ModsDirectory 'G:/ReSkatePlus/Mods/Default/Mods'` for the Default profile at that path. Confirm the launcher uses the selected profile before pressing Play.
+
 > **Philosophy:** Keep testing fast, cheap, and high-signal. Don't build a bloated test suite that slows down every commit—instead, use **golden-reference exports** from the real `ReSkate Studio.exe` as a tripwire, and only run deeper diagnostic checks when a tripwire fails.
 
 ---

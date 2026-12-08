@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -25,8 +26,9 @@ enum class BuildLayoutKind : std::uint8_t {
     LegacyCompactCatalog = 2,
 };
 
-/// Build compatibility profile selected via non-blocking fingerprinting.
+/// Installation fingerprint and manifest-derived catalog layout.
 struct BuildProfile {
+    // Lowercase SHA-256 of Skate.exe, or "default" if unavailable.
     std::string build_id = "default";
     BuildLayoutKind layout_kind = BuildLayoutKind::AutoDetect;
 };
@@ -87,6 +89,7 @@ struct SuperbundleToc {
     std::string name;
     std::optional<BinaryToc> toc; // A declared superbundle can be absent from the layer.
     std::filesystem::path file;
+    std::filesystem::path external_bundle_file;
 };
 
 struct GameTocs {
@@ -100,8 +103,9 @@ struct GameTocs {
 [[nodiscard]] core::Result<GameTocs> read_game_tocs(
     const std::filesystem::path& game_root, const GameLayout& layout);
 
-/// Selects a compatibility profile for `game_root`. Never blocks valid data on hash mismatch.
+/// Fingerprints Skate.exe when available and reads the base manifest's layout kind.
 BuildProfile detect_build_profile(const std::filesystem::path& game_root);
+[[nodiscard]] std::optional<std::string> executable_fingerprint(const std::filesystem::path& game_root);
 
 enum class AssetKind { Ebx, Resource, Chunk };
 
@@ -118,6 +122,7 @@ struct AssetIndex {
     std::vector<IndexedAsset> records;
     std::size_t superbundle_count = 0;
     std::size_t bundle_count = 0;
+    bool ebx_type_reads_complete = true;
 };
 
 struct ExtractedAsset {
@@ -125,19 +130,29 @@ struct ExtractedAsset {
     std::string superbundle;
     std::string bundle;
     std::uint32_t encoded_size;
+    std::uint32_t resource_type = 0;
 };
 
 /// Frostbite asset index and archive access facade (Phase 2).
 class FrostbiteAssetManager {
 public:
-    core::Status load(const std::filesystem::path& game_root, bool include_patch = true);
+    /// Keys are installation-relative TOC paths, such as Data/Win32/map.toc.
+    /// Values are backing files, absolute or relative to the installation.
+    using ExternalBundleFiles = std::map<std::filesystem::path, std::filesystem::path>;
+    core::Status load(const std::filesystem::path& game_root, bool include_patch = true,
+                      const ExternalBundleFiles& external_bundle_files = {});
     [[nodiscard]] const BuildProfile& profile() const noexcept { return profile_; }
-    /// Enumerate effective assets. EbxTypes also reads payloads for embedded root type names.
+    /// Enumerate effective assets, excluding removed chunks. EbxTypes reads winning EBX payloads.
     [[nodiscard]] core::Result<AssetIndex> index_assets(
         std::stop_token stop = {}, AssetIndexDetail detail = AssetIndexDetail::MetadataOnly) const;
+    /// Read the effective asset by name, or by GUID for a chunk.
     [[nodiscard]] core::Result<ExtractedAsset> read_asset(AssetKind kind, std::string_view name) const;
+    [[nodiscard]] core::Result<ExtractedAsset> read_resource(std::uint64_t rid) const;
+    [[nodiscard]] core::Result<ExtractedAsset> read_chunk(const io::Guid& guid) const;
 
 private:
+    [[nodiscard]] core::Result<ExtractedAsset> read_asset(
+        AssetKind kind, std::string_view name, std::optional<std::uint64_t> rid) const;
     BuildProfile profile_;
     std::filesystem::path game_root_;
     GameLayout layout_;

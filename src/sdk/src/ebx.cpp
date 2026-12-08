@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <iomanip>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -11,8 +12,11 @@
 namespace reskate::sdk {
 
 core::Result<std::vector<EbxChunk>> inspect_ebx(std::span<const char> bytes) {
-    if (bytes.size() < 12 || std::string_view(bytes.data(), 4) != "RIFF" ||
-        std::string_view(bytes.data() + 8, 4) != std::string_view("EBX\0", 4)) {
+    if (bytes.size() < 12 || std::string_view(bytes.data(), 4) != "RIFF") {
+        return core::Status::Error("Invalid RIFF EBX header.");
+    }
+    const std::string_view form(bytes.data() + 8, 4);
+    if (form != std::string_view("EBX\0", 4) && form != "EBXS") {
         return core::Status::Error("Invalid RIFF EBX header.");
     }
 
@@ -130,14 +134,18 @@ struct PropertyReader {
     Bytes imports;
     Bytes guids;
     Bytes signatures;
+    bool hashed_names = false;
     std::unordered_map<std::size_t, Bytes> boxed_records;
     std::ostringstream output;
     std::size_t rows_left = 2000;
     std::size_t elements_left = 2000;
 
-    std::string_view name(std::uint32_t hash) const {
+    std::string_view name(std::uint32_t reference) const {
+        if (!hashed_names) {
+            return terminated(strings, reference);
+        }
         for (std::size_t i = 0; i < names.size(); i += 8) {
-            if (read_integer(names, i, 4) == hash) {
+            if (read_integer(names, i, 4) == reference) {
                 return terminated(strings, read_integer(names, i + 4, 4));
             }
         }
@@ -336,12 +344,21 @@ struct EbxMetadata {
     Bytes partition;
     Bytes instances;
     std::uint32_t exported;
-    bool has_names;
 };
+
+Cursor fixup_cursor(Bytes bytes, const std::vector<EbxChunk>& chunks) {
+    // inspect_ebx requires EFIX before either document reader reaches this point.
+    const auto fixup = std::ranges::find(chunks, "EFIX", &EbxChunk::tag);
+    return {bytes.subspan(fixup->offset, fixup->size)};
+}
+
+std::span<const char, 16> read_partition_guid(Cursor& fixup) {
+    return fixup.take(16).first<16>();
+}
 
 EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, PropertyReader& reader,
                           bool read_boxed = false) {
-    Bytes data, fixups, reflection, extras;
+    Bytes data, reflection, extras;
     bool has_names = false;
     for (const auto& chunk : chunks) {
         if (chunk.tag == "EBXD") {
@@ -350,8 +367,6 @@ EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, Prop
                 throw std::runtime_error("Truncated aligned EBX data.");
             }
             data = bytes.subspan(chunk.offset + padding, chunk.size - padding);
-        } else if (chunk.tag == "EFIX") {
-            fixups = bytes.subspan(chunk.offset, chunk.size);
         } else if (chunk.tag == "EBXX") {
             extras = bytes.subspan(chunk.offset, chunk.size);
         } else if (chunk.tag == "RFL2" || (chunk.tag == "REFL" && !has_names)) {
@@ -362,8 +377,8 @@ EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, Prop
     if (reflection.empty()) {
         throw std::runtime_error("This EBX has no embedded reflection metadata.");
     }
-    Cursor fixup{fixups};
-    const auto partition = fixup.take(16);
+    auto fixup = fixup_cursor(bytes, chunks);
+    const auto partition = read_partition_guid(fixup);
     const auto guids = fixup.table(16);
     const auto signatures = fixup.table(4);
     const auto exported = fixup.u32();
@@ -371,7 +386,9 @@ EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, Prop
     fixup.table(4); // Pointer offsets
     fixup.table(4); // Resource reference offsets
     const auto imports = fixup.table(32);
-    if (guids.size() / 16 != signatures.size() / 4 || exported > instances.size() / 4) {
+    // Some EFIX tables end with GUID-only slots. Only the signed prefix
+    // can be matched to embedded reflection keys.
+    if (signatures.size() / 4 > guids.size() / 16 || exported > instances.size() / 4) {
         throw std::runtime_error("Invalid EBX instance metadata.");
     }
 
@@ -383,12 +400,13 @@ EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, Prop
     reader.imports = imports;
     reader.guids = guids;
     reader.signatures = signatures;
+    schema.table(12);
+    schema.table(8);
+    reader.hashed_names = has_names;
     if (has_names) {
-        schema.table(12);
-        schema.table(8);
         reader.names = schema.table(8);
-        reader.strings = schema.remaining;
     }
+    reader.strings = schema.remaining;
     if (read_boxed && !extras.empty()) {
         try {
             Cursor extra{extras};
@@ -411,10 +429,42 @@ EbxMetadata read_metadata(Bytes bytes, const std::vector<EbxChunk>& chunks, Prop
             // Missing or malformed optional records leave boxed references available as raw bytes.
         }
     }
-    return {partition, instances, exported, has_names};
+    return {partition, instances, exported};
+}
+
+struct EbxInstance {
+    std::size_t offset;
+    std::size_t type;
+    Bytes class_guid;
+    Bytes exported_guid;
+};
+
+std::optional<EbxInstance> resolve_instance(const EbxMetadata& metadata, const PropertyReader& reader,
+                                            std::size_t index) {
+    const auto offset = read_integer(metadata.instances, index * 4, 4);
+    const auto slot = read_integer(reader.data, offset, 4);
+    const bool exported = index < metadata.exported;
+    if (slot >= reader.signatures.size() / 4 || (exported && offset < 16)) {
+        return std::nullopt;
+    }
+    return EbxInstance{offset, reader.find_type(slot), reader.guids.subspan(slot * 16, 16),
+                       exported ? reader.data.subspan(offset - 16, 16) : Bytes{}};
 }
 
 }  // namespace
+
+core::Result<std::span<const char, 16>> read_ebx_partition_guid(std::span<const char> bytes) {
+    const auto chunks = inspect_ebx(bytes);
+    if (!chunks) {
+        return chunks.status();
+    }
+    try {
+        auto fixup = fixup_cursor(bytes, chunks.value());
+        return read_partition_guid(fixup);
+    } catch (const std::runtime_error&) {
+        return core::Status::Error("The replacement EBX is missing its partition GUID.");
+    }
+}
 
 std::string read_ebx_root_type(std::span<const char> bytes) {
     const auto chunks = inspect_ebx(bytes);
@@ -424,22 +474,146 @@ std::string read_ebx_root_type(std::span<const char> bytes) {
     try {
         PropertyReader reader;
         const auto metadata = read_metadata(bytes, chunks.value(), reader);
-        if (!metadata.has_names || metadata.instances.empty()) {
+        if (metadata.instances.empty()) {
             return {};
         }
-        const auto offset = read_integer(metadata.instances, 0, 4);
-        const auto slot = read_integer(reader.data, offset, 4);
-        if (metadata.exported && offset < 16) {
+        const auto root = resolve_instance(metadata, reader, 0);
+        if (!root || root->type == reader.types.size() / 16) {
             return {};
         }
-        const auto type = reader.find_type(slot);
-        if (type == reader.types.size() / 16) {
-            return {};
-        }
-        return std::string(reader.name(static_cast<std::uint32_t>(read_integer(reader.types, type * 16, 4))));
+        return std::string(reader.name(static_cast<std::uint32_t>(read_integer(reader.types, root->type * 16, 4))));
     } catch (const std::runtime_error&) {
         return {};
     }
+}
+
+core::Result<std::vector<io::Guid>> read_ebx_audio_chunks(std::span<const char> bytes) {
+    const auto chunks = inspect_ebx(bytes);
+    if (!chunks) {
+        return chunks.status();
+    }
+    try {
+        PropertyReader reader;
+        const auto metadata = read_metadata(bytes, chunks.value(), reader);
+        const auto root = resolve_instance(metadata, reader, 0);
+        if (!root || root->type >= reader.types.size() / 16) {
+            return core::Status::Error("Audio requires a reflected wave asset.");
+        }
+        const auto name = reader.name(static_cast<std::uint32_t>(read_integer(reader.types, root->type * 16, 4)));
+        if (name != "NewWaveAsset" && name != "LocalizedWaveAsset") {
+            return core::Status::Error("Select a NewWave or LocalizedWave asset.");
+        }
+        for (auto type = root->type, depth = std::size_t{0};
+             depth < 16 && type < reader.types.size() / 16; ++depth) {
+            const auto first = read_integer(reader.types, type * 16 + 4, 4);
+            const auto count = read_integer(reader.types, type * 16 + 8, 2);
+            type = reader.types.size() / 16;
+            for (std::size_t i = first; i < first + count; ++i) {
+                const auto offset = read_integer(reader.fields, i * 12 + 4, 4);
+                const auto flags = read_integer(reader.fields, i * 12 + 8, 2);
+                const auto field_type = read_integer(reader.fields, i * 12 + 10, 2);
+                if ((flags >> 5 & 31) == 0 && offset == 0) {
+                    type = field_type;
+                }
+                if ((flags >> 5 & 31) != 2 || (flags >> 1 & 15) != 4 ||
+                    reader.name(static_cast<std::uint32_t>(read_integer(reader.fields, i * 12, 4))) != "Chunks") {
+                    continue;
+                }
+                const auto stride = reader.type_size(field_type);
+                const auto start = root->offset + offset;
+                const auto relative = std::bit_cast<std::int32_t>(
+                    static_cast<std::uint32_t>(read_integer(reader.data, start, 4)));
+                const auto entries = reader.target(start, relative);
+                if (!stride || entries < 4) {
+                    break;
+                }
+                const auto size = read_integer(reader.data, entries - 4, 4);
+                if (size > (reader.data.size() - entries) / stride) {
+                    break;
+                }
+                const auto chunk_first = read_integer(reader.types, field_type * 16 + 4, 4);
+                const auto chunk_count = read_integer(reader.types, field_type * 16 + 8, 2);
+                for (std::size_t field = chunk_first; field < chunk_first + chunk_count; ++field) {
+                    if (reader.name(static_cast<std::uint32_t>(read_integer(reader.fields, field * 12, 4))) != "ChunkId") {
+                        continue;
+                    }
+                    const auto guid_offset = read_integer(reader.fields, field * 12 + 4, 4);
+                    if (guid_offset > stride || stride - guid_offset < 16) {
+                        break;
+                    }
+                    std::vector<io::Guid> guids;
+                    guids.reserve(size);
+                    for (std::size_t index = 0; index < size; ++index) {
+                        io::Guid guid;
+                        std::ranges::copy(reader.data.subspan(entries + index * stride + guid_offset, 16),
+                                          guid.bytes.begin());
+                        guids.push_back(guid);
+                    }
+                    return guids;
+                }
+            }
+        }
+    } catch (const std::runtime_error&) {
+        return core::Status::Error("Invalid wave asset chunk metadata.");
+    }
+    return core::Status::Error("No reflected audio chunks found.");
+}
+
+namespace {
+
+std::optional<std::uint64_t> read_root_resource(
+    std::span<const char> bytes, std::string_view asset_kind, std::string_view field_name) {
+    const auto chunks = inspect_ebx(bytes);
+    if (!chunks) {
+        return std::nullopt;
+    }
+    try {
+        PropertyReader reader;
+        const auto metadata = read_metadata(bytes, chunks.value(), reader);
+        if (metadata.instances.empty()) {
+            return std::nullopt;
+        }
+        const auto root = resolve_instance(metadata, reader, 0);
+        if (!root || root->type >= reader.types.size() / 16) {
+            return std::nullopt;
+        }
+        const auto name = reader.name(static_cast<std::uint32_t>(read_integer(reader.types, root->type * 16, 4)));
+        if (name.find(asset_kind) == std::string_view::npos || !name.ends_with("Asset")) {
+            return std::nullopt;
+        }
+        auto type = root->type;
+        const auto storage = reader.data.subspan(root->offset);
+        for (int depth = 0; depth < 16 && type < reader.types.size() / 16; ++depth) {
+            const auto first = read_integer(reader.types, type * 16 + 4, 4);
+            const auto count = read_integer(reader.types, type * 16 + 8, 2);
+            type = reader.types.size() / 16;
+            for (std::size_t i = first; i < first + count; ++i) {
+                const auto kind = (read_integer(reader.fields, i * 12 + 8, 2) >> 5) & 31;
+                const auto offset = read_integer(reader.fields, i * 12 + 4, 4);
+                if (kind == 0 && offset == 0) {
+                    type = read_integer(reader.fields, i * 12 + 10, 2);
+                }
+                if (kind == 23 && ((read_integer(reader.fields, i * 12 + 8, 2) >> 1) & 15) != 4 &&
+                    reader.name(static_cast<std::uint32_t>(read_integer(reader.fields, i * 12, 4))) == field_name) {
+                    const auto rid = read_integer(storage, offset, 8);
+                    return rid ? std::optional{rid} : std::nullopt;
+                }
+            }
+        }
+    } catch (const std::runtime_error&) {
+        // Missing reflection or a malformed field leaves Details and Bytes available.
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::uint64_t> read_ebx_texture_resource(std::span<const char> bytes) {
+    return read_root_resource(bytes, "Texture", "Resource");
+}
+
+std::optional<std::uint64_t> read_ebx_mesh_resource(std::span<const char> bytes) {
+    return read_root_resource(bytes, "Mesh", "MeshSetResource");
 }
 
 core::Result<std::string> describe_ebx_properties(std::span<const char> bytes) {
@@ -450,26 +624,23 @@ core::Result<std::string> describe_ebx_properties(std::span<const char> bytes) {
     try {
         PropertyReader reader;
         const auto metadata = read_metadata(bytes, chunks.value(), reader, true);
-        const auto data = reader.data;
         reader.output << "Partition " << raw(metadata.partition) << '\n';
         for (std::size_t i = 0; i < metadata.instances.size() / 4 && reader.rows_left; ++i) {
-            const auto offset = read_integer(metadata.instances, i * 4, 4);
-            const auto slot = read_integer(data, offset, 4);
+            const auto instance = resolve_instance(metadata, reader, i);
             const auto prefix = "Instance " + std::to_string(i);
-            if (slot >= reader.signatures.size() / 4 || (i < metadata.exported && offset < 16)) {
+            if (!instance) {
                 reader.line(prefix, "[invalid instance metadata]");
                 continue;
             }
-            const auto guid = reader.guids.subspan(slot * 16, 16);
-            const auto type = reader.find_type(slot);
+            const auto type = instance->type;
             if (type == reader.types.size() / 16) {
-                reader.line(prefix, "[missing type descriptor " + raw(guid) + "]");
+                reader.line(prefix, "[missing type descriptor " + raw(instance->class_guid) + "]");
                 continue;
             }
             reader.output << '\n';
             reader.line(prefix, reader.label(static_cast<std::uint32_t>(read_integer(reader.types, type * 16, 4))) +
-                (i < metadata.exported ? " (exported " + raw(data.subspan(offset - 16, 16)) + ")" : ""));
-            reader.object(type, data.subspan(offset), prefix, 0);
+                (instance->exported_guid.empty() ? "" : " (exported " + raw(instance->exported_guid) + ")"));
+            reader.object(type, reader.data.subspan(instance->offset), prefix, 0);
         }
         if (!reader.rows_left || !reader.elements_left) {
             reader.output << "\nAdditional properties omitted.\n";

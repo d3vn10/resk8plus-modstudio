@@ -1,29 +1,102 @@
 # Implementation backlog
 
+## Next priority
+
+- [x] Export a saved `.fbproject` with one existing EBX replacement to a Frosty v6 `.fbmod`. The reference CLI accepted and compiled the head 625200 fixture. The staged EBX matched the saved replacement byte for byte.
+- [x] Export multiple EBX replacements from a single project. The reference compiler staged both replacements from the two-edit fixture and both payloads matched byte for byte.
+- [x] Verify multi-edit FBMOD export through the desktop File menu. The reference compiler staged both replacements, and both matched the fixture byte for byte.
+- [x] Compile two separate one-edit FBMODs into a single disposable patch and verify both EBX payloads.
+- [ ] Verify a live launcher merge with two separately packaged, independently visible edits on head 625200.
+
+## Remaining backlog
+
+- [x] Add native workspace tabs and wire project metadata/resource actions, task activity, and InitFS browsing and export.
+- [x] Add indexed ownable browsing, a session mod load order, and Blender scene selection and handoff.
+- [ ] Verify the new workspace workflows end to end on an installed build.
+  - [x] Automate the installed InitFS staging check on head 625200. Reopen the staged encrypted archive, compare its entry inventory, and verify the installed archive hash stays unchanged.
+  - [x] Verify saved-project InitFS staging on head 625200 against direct staging after changing the original replacement file.
+- [x] Stage a replacement EBX for an existing ownable from the Cosmetics tab and reject files whose partition GUID differs from the installed target.
+- [ ] Complete backend-dependent asset inspectors, cosmetic authoring, InitFS editing, mod conflict/build/deploy actions, and map compilation UI.
+  - [x] Decode positions and triangle lists from a chunk-backed rigid MeshSet LOD and report geometry through `mesh-info`.
+  - [x] Render a shipped rigid mesh in a reusable DX12 viewport with camera and LOD controls.
+  - [x] Select all sections or isolate one section in the Mesh inspector using its material label.
+  - [x] Open the viewport from a mesh EBX's reflected MeshSetResource link, including active EBX replacements.
+  - [x] Decode bind-pose geometry for the current chunk-backed skinned MeshSet layout.
+  - [ ] Resolve indirect blueprint and appearance links and render authored materials.
+  - [ ] Decode composite and legacy MeshSet layouts and support skinning and animation playback.
+  - [x] Publish a staged native Patch as a new launcher mod through `deploy-mod`.
+  - [ ] Add managed replacement, deployment receipts, restore, and desktop deployment controls.
+  - [x] Rebuild a plaintext or encrypted InitFS archive with one existing entry replaced through the SDK.
+  - [x] Export a rebuilt InitFS archive from the CLI using an exact entry name and a replacement file.
+  - [x] Export a rebuilt InitFS archive with one selected entry replaced from the desktop InitFS tab.
+  - [x] Rebuild one InitFS archive from multiple exact-name replacements through the SDK and CLI.
+  - [x] Compile explicit InitFS edits into a disposable Patch directory through the modding backend and CLI.
+  - [x] Persist InitFS edits in Studio projects and feed saved edits into patch compilation. The CLI saves edits with `initfs-project-set` and stages them with `initfs-stage-project`.
+  - [x] Inspect an installed RES asset's source, sizes, and decoded byte prefix from the CLI.
+  - [x] Show an installed RES asset's source, sizes, and decoded byte prefix in the desktop Assets inspector.
+  - [x] Verify desktop RES inspection on head 625200 by comparing the source, sizes, and hex preview with `res-info`.
+  - [x] Add Details and decoded Bytes views for EBX, RES, and chunks, including project replacement bytes for EBX.
+  - [x] Preview texture EBX and RES selections in the Asset Inspector. Opened the BC3 logo EBX on head 625200 and verified the linked RES and sampled pixels in CTest.
+  - [x] Play, pause, and stop the first decodable SPS clip in the Asset Inspector. Verified a shipped wrapped mono XAS impact clip with the Windows playback API.
+  - [ ] Verify LocalizedWave playback on a shipped sample and extend coverage for other wrapped audio codecs and variants.
+  - [ ] Add PNG and DDS texture import and export.
+  - [ ] Verify Details and Bytes on head 625200, including EBX replacement, revert, and rapid selection changes.
+  - [x] Report overlapping EBX, RES, and chunk targets in Studio-exported Frosty v6 mods from the CLI.
+  - [x] Check enabled Studio-exported Frosty v6 mods for shared resource targets from the desktop Mods tab.
+  - [x] Compare stored payload bytes for shared FBMOD targets in the CLI and Mods tab.
+  - [x] Compare resource metadata independently of payload bytes for shared FBMOD targets in the CLI and Mods tab.
+  - [x] Preview the default load-order winner for each shared FBMOD target from the CLI and Mods tab.
+  - [x] Choose or reset a preview winner for each differing FBMOD target in the Mods tab.
+  - [ ] Feed explicit FBMOD winner selections into patch compilation.
+
 - [x] Build the Windows executable with MSVC/CMake/Ninja and verify the desktop and CLI entry points.
 - [x] Show scan status and connect cancellation and completion for desktop asset indexing.
-- [ ] Integrate third-party dependencies as their features are implemented.
+- [x] Integrate the dependencies used by the current CAS codec implementation. Codec-enabled builds link zlib, LZ4, and Zstandard through the SDK.
+- [ ] Wire DirectX 12, DirectXTex, vgmstream, WebM, and JSON dependencies when their consuming features are implemented.
 - [x] Read the base and optional patch layout manifests and recognize the persistent catalog layout.
 - [x] Parse binary TOCs for the superbundles listed by each manifest.
-- [ ] Validate compact catalog detection against a shipped legacy installation and add build fingerprints for compatibility profiles.
+- [x] Record the Skate.exe SHA-256 in the SDK build profile while selecting the catalog layout from the manifest.
+- [ ] Verify that Studio recognizes the [compact catalog layout](GLOSSARY.md#language) in an actual older Skate installation. Run `sdk_golden_compact_layout` with `RESKATE_GOLDEN_COMPACT_GAME_ROOT` pointing to a shipped compact-catalog install.
 - [x] Read inline bundle regions, resolve CAS locations, and expose raw asset extraction through the CLI.
 - [x] Add a standalone extraction regression test and optional real-game golden comparisons.
-- [ ] Support external bundle regions and zlib, LZ4, and Zstd CAS blocks. Verify extraction on a shipped compact catalog.
+- [x] Decode zlib, LZ4, and dictionary-free Zstandard CAS blocks in codec-enabled builds.
+- [x] Check the head 625200 base InitFS for a standard Zstandard CAS dictionary.
+- [ ] Locate the matching game dictionary once a shipped Zstandard CAS block with the dictionary flag is available.
+  - [x] Add a read-only lookup for standard dictionary files using the frame's dictionary ID.
+  - [ ] Run the lookup on a shipped flagged block and confirm the candidate by decoding and comparing the asset.
+- [x] Index and extract Native assets from a caller-supplied external bundle file through the SDK. The compact fixture covers a nonzero offset, truncated data, and a missing mapping.
+- [ ] Discover external bundle backing files and verify Native extraction in a released compact-catalog Skate build.
+  - Get two files from the same released build that uses the compact catalog layout. The first is a `.toc` file with a bundle entry that points outside the TOC. The second is the file that contains that bundle's data. Use both files to verify how Studio finds the data and extracts a Native asset.
+  - Pass the verified backing file to `FrostbiteAssetManager::load` by its installation-relative TOC path. Use the shipped pair to confirm how to find the file and whether bundle offsets are relative to its beginning.
 - [x] Build the asset browser's filtered folder tree with recursive counts.
 - [x] Enumerate effective EBX, RES, and chunk records and report counts through the `assets` CLI command.
+- [x] Share installed asset resolution between indexing and named reads, with SDK and CLI coverage for chunk precedence and removals.
+- [x] Add the `find-name` CLI command for substring searches over indexed EBX and resource names.
 - [x] Connect indexed assets to the workspace's Assets pane with search, kind filtering, and selection details.
 - [x] Export raw bytes for the selected asset through the shared SDK reader.
 - [x] Support session EBX import, raw export of edited payloads, revert, and the Edited only filter.
 - [x] Smoke-test EBX import, edited export, revert, and Edited only in the desktop workspace.
 - [x] Save and reopen EBX replacements through the File menu in version 2 EBX-only projects.
 - [x] Open version 1 EBX replacement projects and save them as version 2.
-- [ ] Add Frosty import and support additional project resource lists.
+- [x] Import plain EBX replacements from Frosty v9–17 Skate projects and save them as Studio v2.
+- [x] Preserve Studio v2 EBX, RES, and chunk records, including added flags, per-resource superbundles, and links.
+- [ ] Preserve top-level Studio project lists and other resource kinds, and migrate mixed Frosty projects.
+- [x] Export mixed EBX, RES, and chunk Studio projects to FBMOD v6.
+- [x] Compile a mixed FBMOD offline on head 625200 and compare all 12 staged payloads with the reference export.
 - [x] Share RIFF EBX chunk inspection across the SDK, CLI, and workspace import.
 - [x] Decode embedded EBX reflection and inspect the active project replacement.
 - [x] Decode boxed values using EBXX records and retain raw references when decoding fails.
-- [ ] Read shared descriptor tables from encrypted InitFS and use them when embedded EBX descriptors are missing.
+- [x] Read encrypted base InitFS and match the reference CLI file and payload totals.
+- [x] Add `initfs-info --list` and verify the installed archive inventory in the golden check.
+- [x] Classify unresolved EBX roots after the REFL fix on head 625200. No reflection-free files were found in the accepted RIFF EBX corpus.
+- [x] Verify EFIX class-slot mapping for unequal GUID and signature counts, then rerun the root scan.
+- [x] Inspect the EBXS form and determine its compatibility with the existing RIFF reader.
+- [x] Enable EBXS in the SDK RIFF reader and add regression coverage for type lookup, property inspection, and project replacement validation.
+- [ ] If a reflection-free EBX sample is confirmed, check other assets for embedded descriptors with matching class GUID and signature pairs. The head 625200 InitFS inventory and reference asset-name search yielded no shared descriptor candidate.
 - [x] Populate EBX types from embedded reflection for type search and filtering.
-- [ ] Use shared descriptors for type lookups on EBX without named reflection.
+- [x] Decode direct string offsets in REFL for root type lookups and property labels.
+- [x] Share EBX instance resolution and use the SDK partition GUID reader for project validation.
+- [ ] Use shared descriptors for type lookups on EBX without embedded descriptors once a source is identified.
 - [x] Recheck superbundle count parity and capture the reference asset totals in the real-game golden check.
 
 See [Project Tracker](page://page_d77d875ab9dc819191d8d1444159d84b) in ChatGPT for the full roadmap.

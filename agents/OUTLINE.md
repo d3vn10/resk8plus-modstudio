@@ -89,7 +89,8 @@ Use this checklist to track implementation. Major milestones branch into indepen
 - [ ] **Branch 3A — EBX RIFF Parser:** Decode `EBXD`/`EFIX`/`EBXX`/`REFL`/`RFL2` with raw fallback for undecodable boxed values and project-edit overlay support.
 - [ ] **Branch 3B — Asset Tree & Filtering:** Implement `/` path splitting, `*type` search prefix, type filter, "Edited only", and folder counts.
 - [ ] **Branch 3C — Panel Dispatch & Media Inspectors:**
-  - [ ] Texture preview + import/export.
+  - [x] Texture preview for EBX and RES selections in the Asset Inspector.
+  - [ ] Texture import/export.
   - [ ] MovieTexture2Asset WebM player.
   - [ ] NewWave/LocalizedWave audio playback (`vgmstream`).
   - [ ] LuaAsset source viewer & ClipControllerAsset animation inspector.
@@ -97,6 +98,8 @@ Use this checklist to track implementation. Major milestones branch into indepen
 - [ ] **Branch 3D — Blueprint Graph View:** Render nodes from blueprint objects and edges from `EventConnections` / `PropertyConnections` / `LinkConnections`, with search, "Connections only", and double-click child navigation.
 
 ### Phase 4: 3D Mesh Viewer & DX12 Renderer
+
+See [3D model viewer reference and implementation plan](../research/INTERNALS.md#4-3d-mesh-viewer) for the build sequence, fixtures, and reference performance checks.
 
 - [ ] **Branch 4A — MeshSet Decoder:** Parse Rigid/Skinned/Composite meshes (current + legacy layouts), vertex streams (UV0 Half2/Float2/Half4, UV1, color, weights), and triangle-list sections.
 - [ ] **Branch 4B — Material & Shader Resolution:** Resolve `ShaderBlockDepot` rows and authored/fallback (`neutral_packed`) textures.

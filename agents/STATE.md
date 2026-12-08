@@ -1,34 +1,50 @@
 # Current project state
 
-The implementation is in the working tree on `main`.
-
 ## Completed & Merged
 
-- The MSVC/Ninja build produces `src/app/ReSkateStudio.exe` under the build directory. `wWinMain` opens the workspace or dispatches CLI arguments.
-- The Assets workspace indexes game folders, filters by name and kind, builds the tree on demand, and shows selection details. It exports raw EBX, RES, and chunks, and supports EBX import, revert, and Edited only.
-- File → Open project reads v1 and v2 EBX replacement projects. Save project as writes v2 through the shared codec in `src/modding/src/project.cpp`.
-- `sdk::inspect_ebx` validates RIFF framing and reports chunk tags, payload offsets, and sizes. The `ebx <game-root> <asset> [--patch]` CLI command uses it.
+- MSVC/Ninja builds `ReSkateStudio.exe`. Assets supports indexing, filtering, raw export, EBX import, and revert.
+- Head 625200 matched reference counts for assets, bundles, superbundles, and InitFS.
+- All 185,301 base EBX roots resolved, including a shipped EBXS rail prefab.
 
 ## Architecture & Data Flow Changes
 
-- Layout and TOC readers preserve base and patch layers, handle persistent and legacy catalog locations, and decode plain and Huffman bundle names, inline ranges, and chunk removals. Indexing applies patch precedence.
-- `FrostbiteAssetManager` indexes EBX, RES, and chunk records from metadata and resolves assets through inline bundle locations and CAS catalogs. The CLI exposes `assets`, `read`, and `extract`.
-- The workspace keeps one project in memory per game folder. Project files preserve supported text fields, existing bundle lists, and replacement bytes. Save writes a complete temporary file before replacing the destination.
-- Indexing, asset import/export, and project I/O use `TaskQueue`. A failed load preserves the previous index or project. Open project asks for a save through the status line when edits are pending.
+- InitFS batch edits preserve the header, encryption, and sibling fields. Desktop export runs on the I/O queue.
+
+- Cosmetics stages EBX replacements on the I/O queue and verifies the installed partition GUID before updating the project and Assets overlay.
+
+- Win32 supports per-installation projects, task/cache controls, InitFS browsing/export, ownable navigation, mod order, and Blender handoff.
+
+- Indexing and extraction share Patch-first and TOC-first precedence.
+
+- One cancelable task loads Details, Bytes, and Texture using active EBX replacements. Bytes shows up to 256 decoded bytes.
+- `read_ebx_texture_resource` reads the reflected ResourceRef. `read_resource` resolves the RID Patch-first. `read_texture_preview` decodes the linked chunk to BGRA using bcdec.
+- Build profiles pair the Skate.exe SHA-256 with the manifest catalog layout and supply verified InitFS keys.
+- Project saves write a complete temporary file before replacing the destination. Validation reads the EBX GUID independently of reflection.
+- Studio v2 preserves mixed records, added flags, superbundles, and links. Mixed FBMOD v6 supports `win32/items` chunks. All 12 staged head 625200 payloads matched after the 64-bit RES metadata length fix.
 
 ## Gotchas & Pitfalls (Do Not Repeat)
 
-- The Windows-subsystem CLI can be awaited in PowerShell with `Start-Process -NoNewWindow -Wait -PassThru`.
-- The verification build and linker temp directory are under `G:/reskate-modstudio-state-build` because linking previously exhausted space on `C:`.
-- Named extraction scans bundle metadata on demand. External regions and zlib/LZ4/Zstd CAS blocks remain pending. Legacy catalog coverage uses synthetic fixtures.
-- The layout reader rejects linked patch directories and manifests, including junctions. Base-only reading skips Patch.
+- Await Windows CLI calls with `Start-Process -NoNewWindow -Wait -PassThru`. Prefer G: builds for link space. The codec build uses `x64-windows-static-md` packages in `G:/reskate-modstudio-vcpkg`.
+- If the MSVC configure probe hits C1902 with debug PDB flags, use `-DCMAKE_TRY_COMPILE_CONFIGURATION=Release`.
+- Layout rejects linked Patch paths. Base-only mode skips Patch. External bundle discovery still needs a shipped sample.
+- Texture chunks store array slices mip-major. The viewer shows the first slice or cube face at up to 2048 pixels per side. Volume textures are unsupported.
+- `sdk_golden_compact_layout` passed on a fixture. Shipped verification needs a compact-catalog install.
 
 ## Current Status & Next Steps
 
-- The MSVC/Ninja rebuild passed all seven CTest checks, including the reference extraction and project checks. The golden index matched 24 superbundles, 6,056 bundles, and 429,284 assets on head 625200.
-- Desktop scans use embedded EBX reflection for the All types dropdown, `*type` search, and selection details. Filtering uses installed asset types. A real-game SDK scan found 140,263 named roots out of 185,301 EBX assets in 27 seconds. The CLI count uses bundle metadata only.
-- The desktop build displayed the new dropdown and opened the folder picker. Automation stopped at the picker. Interactive filtering, scan cancellation, and project save/open still need a fresh pass.
-- The reference CLI accepted rewritten v1 and v2 EBX-only projects. The inspector and `ebx-values` decode embedded reflection and follow EBXX boxed-value records. Null boxes display as null, and unreadable or unsupported references retain their raw bytes.
-- All seven CTest checks passed after the boxed-value change. Tests cover a scalar, an array, a null reference, and a truncated EBXX table using a modified copy of the golden fixture.
-- Next, implement encrypted InitFS reading for shared EBX descriptors used by the property inspector and asset type scan. The reference CLI reads 134 entries from the installed InitFS. Frosty project import and additional resource lists remain open.
-- See [Project Tracker](page://page_d77d875ab9dc819191d8d1444159d84b) for the roadmap.
+- Assets → Mesh follows direct mesh EBX MeshSetResource links, including active replacements. It previews supported rigid and bind-pose skinned geometry with flat shading. On head 625200, CLI golden coverage compares all three rail LODs with direct RES reads and checks all six Cargo Baggy LODs. Desktop EBX and section selection checks, indirect links, authored materials, composite layouts, and animation remain open.
+
+- On head 625200, the working-tree Texture tab displayed the metadata for the 2048 × 2048 BC3 Frostbite logo EBX. All nine codec-enabled Release tests passed. `sdk_golden_texture` verified the linked RES and reference PNG pixel samples. Texture import/export and full Details/Bytes checks remain open.
+
+- Studio v3 persists InitFS edits and reads v1 and v2. On head 625200, `initfs-stage-project` matched direct staging across 134 entries after the original replacement file changed. The installed archive hash stayed unchanged. Live loading and desktop export verification remain open.
+
+- `deploy-mod` publishes staged patches to new launcher mod directories. Eight codec-enabled Release checks passed, covering duplicate protection, junction rejection, and cleanup. Managed replacement, restore, and live verification remain open.
+
+- `Find-CasZstdDictionary.ps1` passed synthetic match, mismatch, and truncation checks. Shipped validation needs a flagged block and candidate dictionary.
+
+- Mods overlap checks compare v6 payloads and metadata. Owner choices reset on rescans and list changes. Seven Release checks passed. Desktop verification and compiler integration remain open.
+
+- Installed-game cosmetics verification and new cosmetic creation remain open.
+
+- Head 625200 offline merge matched staged EBX bytes. Blue-trim and pink Dickies each compiled to 12 resources, two bundles, and one TOC. Live merge awaits a second visible fixture. `Test-ReSkateMods.ps1` verified staging and backup.
+- Active claims are listed in [SESSION_WORK.md](SESSION_WORK.md).

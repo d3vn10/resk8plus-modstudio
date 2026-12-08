@@ -1,6 +1,7 @@
 #pragma once
 
 #include "reskate/core/status.hpp"
+#include "reskate/sdk/initfs.hpp"
 #include "reskate/sdk/sdk.hpp"
 
 #include <filesystem>
@@ -16,7 +17,15 @@ public:
 class ModCompiler {
 public:
     core::Status build(const std::filesystem::path& staging_root);
+    // Adds a rebuilt InitFS to an existing, separate staging root.
+    core::Status stage_initfs(const std::filesystem::path& game_root,
+                              const std::filesystem::path& staging_root,
+                              std::span<const sdk::InitFsReplacement> replacements);
 };
+
+core::Status export_initfs(const std::filesystem::path& game_root,
+                           const std::filesystem::path& destination,
+                           std::span<const sdk::InitFsReplacement> replacements);
 
 class MapCompiler {
 public:

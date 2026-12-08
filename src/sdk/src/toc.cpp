@@ -197,7 +197,7 @@ core::Result<std::vector<SuperbundleToc>> read_layer(const std::filesystem::path
         std::error_code ec;
         const auto status = std::filesystem::status(path, ec);
         if (status.type() == std::filesystem::file_type::not_found) {
-            result.push_back({name, std::nullopt, path});
+            result.push_back({name, std::nullopt, path, {}});
             continue;
         }
         if (ec || !std::filesystem::is_regular_file(status)) {
@@ -207,7 +207,7 @@ core::Result<std::vector<SuperbundleToc>> read_layer(const std::filesystem::path
         if (!toc) {
             return toc.status();
         }
-        result.push_back({name, std::move(toc).value(), path});
+        result.push_back({name, std::move(toc).value(), path, {}});
     }
     return result;
 }

@@ -42,6 +42,7 @@
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
+build/
 
 # CMake generated files
 CMakeFiles/
@@ -66,3 +67,25 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+/tests/*
+!/tests/asset_cache.cmake
+!/tests/fbmod_export.cmake
+!/tests/texture.cpp
+!/tests/golden/
+/tests/golden/*
+!/tests/golden/single-ebx.fbproject
+
+# Private
+.git/
+AGENTS.md
+agents/
+.agents/
+.skills/
+/scripts/*
+!/scripts/Find-CasZstdDictionary.ps1
+.scripts/
+research/
+.research/
+.vs/
+.claude/
+.idea/

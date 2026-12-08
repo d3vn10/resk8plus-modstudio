@@ -36,6 +36,9 @@ All commands emit plain-text `key=value` pairs (single-line or multi-line struct
 | `cas` | `<game-root> ...` | CAS archive / decompression inspection **[S]** |
 | `toc-stock` | `<game-root>` | Verifies stock TOC / Oodle CAS round-trip (`flags=`, `decoded-bytes=`) **[S]** |
 | `initfs-info` | `<game-root>` | Inspects encrypted `Data/initfs_win32` entries **[S]** |
+| `initfs-stage` | `<game-root> <staging-root> <entry> <input> [<entry> <input> ...]` | Rebuilds the base archive with exact-name replacements and writes `Patch/initfs_win32` under an existing staging directory. Requires a separate staging root and a new output file. |
+| `initfs-project-set` | `<input.fbproject> <output.fbproject> <entry> <input> [<entry> <input> ...]` | Saves exact-name InitFS replacements in a Studio v3 project. Later calls can update an existing replacement. |
+| `initfs-stage-project` | `<game-root> <staging-root> <input.fbproject>` | Applies the project's saved InitFS edits to a copy of the base archive and writes `Patch/initfs_win32` under an existing staging directory. |
 | `project-info` | `<file.fbproject>` | Inspects `.fbproject`: `title=`, `author=`, `profile=`, `head=`, `added`, `bytes=` **[S]** |
 | `fbmod-info` | `<file.fbmod> [--verbose]` | Inspects `.fbmod`: `version=`, `title=`, `author=`, `profile=`, `head=`, `costume=`, `added=`, `marker=`, `marker-bytes=`, `witness=` **[S]** |
 
@@ -43,9 +46,10 @@ All commands emit plain-text `key=value` pairs (single-line or multi-line struct
 | Command | Signature & Flags | Output Fields / Notes |
 | :--- | :--- | :--- |
 | `ebx` | `<game-root> <asset>` | Dumps EBX structure **[S]** |
-| `find-name` | `<game-root> <substring>` | Finds assets matching name substring (`matches=`) **[S]** |
+| `find-name` | `<game-root> <substring> [limit]` | Case-sensitive substring search of lowercase EBX and resource names. Prints `ebx <name>` or `res <name>` and ends with the number printed as `matches=`. Defaults to 100 results and treats a zero limit as one. **[D]** |
 | `find-type` | `<game-root> <root-type>` | Finds EBX assets by root reflected type **[S]** |
 | `ebx-values` | `<game-root> <asset>` | Dumps decoded EBX instances & boxed/scalar fields (`instance=`, `partition=`, `class=0x`, `offset=`, `fields=`, `size=`) **[S]** |
+| `res-info` | `<game-root> <asset> [--patch]` | Prints the RES source bundle, encoded and decoded byte counts, and up to the first 32 decoded bytes as lowercase hex. **[D]** |
 | `ebx-roundtrip` | `<game-root>` | Validates EBX decode/re-encode round-trip (`rebuilt-ebx=`) **[S]** |
 | `donors` | `<game-root>` | Lists available donor assets (`RigidMeshAsset`, `PhysicsAsset`, `ObjectBlueprint`, `LayerData`, `SubWorldData`, `DetachedSubWorldData`, `MeshVariationDatabase`) **[S]** |
 | `ebx-author` | `<game-root> ...` | Authors test EBX/mesh/physics/MVDB/subworld/layer assets (`texture=`, `mesh=`, `physics=`, `blueprint=`, `layer=`, `subworld=`, `mvdb=`, `physics-resource=`, `collision-wired=`) **[S]** |
@@ -75,7 +79,7 @@ All commands emit plain-text `key=value` pairs (single-line or multi-line struct
 | `native-costume-donors` | `<game-root>` | Lists compatible native costume donors (`instances=`, `partitions=`) **[S]** |
 | `native-costume-build` | `<game-root> <package-dir> <out.fbproject\|out.fbmod>` | Validates and builds a native costume package (`preset=`, `package-bytes=`) **[S]** |
 | `compile-mod` | `<game-root> <staging-root> <mod1.fbmod> [...]` | Compiles one or more `.fbmod`s into a `Patch/` staging directory (`tocs=`, `bundles=`, `cas=`) **[S]** |
-| `deploy-mod` | `<game-root> <staging-root> <mod-folder>` | Transactionally deploys staged `Patch/` as `Mods/<mod-folder>` (`mod=`, `backup=`, `retired-patch=`, `files=`) **[S]** |
+| `deploy-mod` | `<game-root> <staging-root> <mod-folder>` | Studio publishes a staged `Patch/` with `layout.toc` as a new `Mods/<mod-folder>` and prints `mod=`. The reference also reports `backup=`, `retired-patch=`, and `files=`. **[S]** |
 | `shadow-profiles` | `<game-root>` | Inspects shadow profile components/assets **[S]** |
 | `compile-map` | `<game-root> <map.blend\|normalized-map> <staging-root> [options] [enabled.fbmod ...]` | Compiles a custom map from `.blend`/`.fbx` or normalized `map.json` into a native `Patch/` **[D]** |
 
